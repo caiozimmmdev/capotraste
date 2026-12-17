@@ -1,0 +1,113 @@
+# Compila o APK do Capotraste e publica uma Release no GitHub.
+#
+# Quando roda:
+#   - ao subir uma tag vX.Y.Z (ex.: v1.9.6), ou
+#   - pelo botão "Run workflow" na aba Actions.
+#
+# O que faz:
+#   1. Lê a versão do pubspec.yaml (ex.: 1.9.6+16).
+#   2. Compila o APK assinado com a MESMA chave do PC do Caio
+#      (segredo DEBUG_KEYSTORE_BASE64). Sem ela o celular recusaria a atualização.
+#   3. Gera o version.json (o arquivo que o app consulta) com as novidades
+#      do NOVIDADES.txt.
+#   4. Cria a Release vX.Y.Z com Capotraste.apk + version.json.
+
+name: Publicar versão
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ler versão do pubspec.yaml
+        id: v
+        run: |
+          linha=$(grep -E '^version:' pubspec.yaml | head -1 | awk '{print $2}')
+          nome="${linha%%+*}"
+          build="${linha##*+}"
+          if [ -z "$nome" ] || [ "$nome" = "$build" ]; then
+            echo "::error::pubspec.yaml precisa de 'version: X.Y.Z+N' (achei '$linha')"; exit 1
+          fi
+          estado=$(grep -oE "appVersion = '[^']+'" lib/state.dart | cut -d"'" -f2 || true)
+          if [ "$estado" != "$nome" ]; then
+            echo "::error::appVersion em lib/state.dart ($estado) é diferente do pubspec ($nome)"; exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$nome" ]; then
+            echo "::error::A tag ${GITHUB_REF_NAME} não bate com a versão do pubspec (v$nome)"; exit 1
+          fi
+          if gh release view "v$nome" >/dev/null 2>&1; then
+            echo "::error::A Release v$nome já existe. Suba a versão no pubspec.yaml."; exit 1
+          fi
+          echo "nome=$nome" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Versão $nome (build $build)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Colocar a chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Falta o segredo DEBUG_KEYSTORE_BASE64 (Settings > Secrets and variables > Actions)."; exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -i 'SHA-256' || true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Baixar pacotes
+        run: flutter pub get
+
+      - name: Compilar APK
+        run: flutter build apk --release
+
+      - name: Preparar arquivos da Release
+        env:
+          NOME: ${{ steps.v.outputs.nome }}
+          BUILD: ${{ steps.v.outputs.build }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p saida
+          cp build/app/outputs/flutter-apk/app-release.apk saida/Capotraste.apk
+          novidades=$(cat NOVIDADES.txt 2>/dev/null || true)
+          jq -n --arg versao "$NOME" --argjson build "$BUILD" \
+                --arg apk "https://github.com/$REPO/releases/download/v$NOME/Capotraste.apk" \
+                --arg novidades "$novidades" \
+                '{versao: $versao, build: $build, apk: $apk, novidades: $novidades}' > saida/version.json
+          cat saida/version.json
+          ls -la saida
+
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOME: ${{ steps.v.outputs.nome }}
+        run: |
+          gh release create "v$NOME" saida/Capotraste.apk saida/version.json \
+            --title "Capotraste $NOME" \
+            --notes-file NOVIDADES.txt \
+            --target "$GITHUB_SHA" \
+            --latest

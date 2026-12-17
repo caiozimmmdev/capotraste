@@ -54,6 +54,10 @@ jobs:
           if [ "$estado" != "$nome" ]; then
             echo "::error::appVersion em lib/state.dart ($estado) é diferente do pubspec ($nome)"; exit 1
           fi
+          ab=$(grep -oE "appBuild = [0-9]+" lib/state.dart | grep -oE "[0-9]+" || true)
+          if [ "$ab" != "$build" ]; then
+            echo "::error::appBuild em lib/state.dart ($ab) é diferente do build do pubspec ($build)"; exit 1
+          fi
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$nome" ]; then
             echo "::error::A tag ${GITHUB_REF_NAME} não bate com a versão do pubspec (v$nome)"; exit 1
           fi

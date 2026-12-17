@@ -1,1 +1,1 @@
-Álbum favorito abre na hora e as cifras vão aparecendo; acha artistas com nomes escritos de jeitos diferentes.
+Mesmas novidades da 1.9.5 (álbum favorito abre na hora; acha artistas com nomes escritos de jeitos diferentes), agora atualizando direto pelo app.

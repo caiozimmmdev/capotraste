@@ -1,1 +1,1 @@
-Álbuns favoritos voltam a mostrar as músicas na hora (usa o que já tinha sido achado antes) e a tela mostra quando ainda está procurando.
+Álbum favorito agora mostra todas as faixas na hora: cada uma procura a cifra sozinha, as que não têm ficam apagadas, e da segunda vez já abre tudo pronto.

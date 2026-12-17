@@ -11,6 +11,7 @@ import 'cifra_service.dart';
 import 'deezer_service.dart';
 import 'models.dart' show limparTitulo, partesDaFaixa;
 import 'screens.dart';
+import 'song_menu.dart' show CollectionHeader;
 import 'state.dart';
 import 'style_catalog.dart' show normText;
 
@@ -586,47 +587,222 @@ Future<void> compartilharAvaliados(BuildContext context) async {
 
 /// Abre o álbum como uma playlist: só as faixas que têm cifra no Cifra
 /// Club. As músicas entram só com nome e link (a cifra baixa ao abrir).
+/// Abre o álbum favorito: a lista COMPLETA de faixas aparece na hora, e
+/// cada faixa mostra uma rodinha enquanto procura a cifra. No fim, as que
+/// têm cifra ficam normais e as que não têm ficam apagadas. Da segunda vez
+/// já abre tudo pronto (guardado em 'fx').
 Future<void> abrirAlbumComoPlaylist(BuildContext context, RatedAlbum a) async {
-  final ids = <String>[];
-  final status = ValueNotifier<String?>(null);
-  final m = appState.albumRatings[a.key];
-  List<String> lista(String k) => m is Map && m[k] is List
-      ? (m[k] as List).map((e) => '$e').toList()
-      : const <String>[];
-  // o que já foi achado antes (de qualquer versão do app) aparece NA HORA
-  final atual = m is Map && m['iv'] == 2 ? lista('cf3') : const <String>[];
-  for (final id in [...atual, ...lista('cf3'), ...lista('cf2'), ...lista('cf')]) {
-    if (!ids.contains(id) && appState.songs.containsKey(id)) ids.add(id);
-  }
-  final pronta =
-      atual.isNotEmpty && atual.every((id) => appState.songs.containsKey(id));
-  if (!pronta) status.value = 'Procurando as cifras…';
-  // abre a tela do álbum NA HORA; as músicas vão aparecendo nela
-  Navigator.of(context).push(MaterialPageRoute(
-    builder: (_) => PlaylistScreen(
-      title: a.title,
-      coverUrl: a.cover,
-      idsGetter: () => ids,
-      status: status,
-    ),
+  await Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => AlbumFaixasScreen(album: a),
   ));
-  if (pronta) return;
-  try {
-    await _cifrasDoAlbum(a, (id) {
-      if (ids.contains(id)) return;
-      ids.add(id);
-      status.value = 'Procurando as cifras… (${ids.length} achadas)';
-      appState.mudou();
-    }, (texto) => status.value = texto);
-    status.value = ids.isEmpty
-        ? 'Nenhuma faixa desse álbum tem cifra no Cifra Club.'
-        : null;
-  } catch (e) {
-    status.value = ids.isEmpty ? 'Não consegui procurar as cifras ($e).' : null;
+}
+
+class AlbumFaixasScreen extends StatefulWidget {
+  final RatedAlbum album;
+  const AlbumFaixasScreen({super.key, required this.album});
+  @override
+  State<AlbumFaixasScreen> createState() => _AlbumFaixasScreenState();
+}
+
+class _AlbumFaixasScreenState extends State<AlbumFaixasScreen> {
+  /// faixas na ordem do álbum
+  List<String> _nomes = [];
+
+  /// nome -> null (procurando), '' (sem cifra) ou endereço da cifra
+  final Map<String, String?> _res = {};
+  String? _status;
+  bool _procurando = false;
+
+  RatedAlbum get a => widget.album;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = appState.albumRatings[a.key];
+    final fx = m is Map && m['iv'] == 2 && m['fx'] is List ? m['fx'] as List : null;
+    if (fx != null && fx.isNotEmpty) {
+      // já procurou antes: abre pronto
+      for (final e in fx) {
+        if (e is! List || e.length < 2) continue;
+        final nome = '${e[0]}', id = '${e[1]}';
+        _nomes.add(nome);
+        _res[nome] = id;
+        if (id.isNotEmpty) appState.ensurePending(id, nome, a.artist);
+      }
+      return;
+    }
+    _procurar();
   }
-  // guarda tudo o que achou (as antigas continuam)
-  if (ids.isNotEmpty) appState.setAlbumCifras(a.key, List.of(ids));
-  appState.mudou();
+
+  /// cifras achadas em versões antigas do app (aparecem na hora)
+  Map<String, String> _antigas() {
+    final m = appState.albumRatings[a.key];
+    final out = <String, String>{};
+    if (m is! Map) return out;
+    for (final k in ['cf3', 'cf2', 'cf']) {
+      if (m[k] is! List) continue;
+      for (final id in m[k] as List) {
+        final s = appState.songs['$id'];
+        if (s != null) out.putIfAbsent(_semParenteses(s.title), () => s.id);
+      }
+    }
+    return out;
+  }
+
+  Future<void> _procurar() async {
+    setState(() {
+      _procurando = true;
+      _status = 'Carregando as faixas…';
+    });
+    final antigas = _antigas();
+    try {
+      await _cifrasDoAlbum(
+        a,
+        faixas: (nomes) {
+          if (!mounted) return;
+          setState(() {
+            _nomes = nomes;
+            for (final n in nomes) {
+              _res[n] = antigas[_semParenteses(n)];
+            }
+            _status = 'Procurando as cifras…';
+          });
+        },
+        achou: (nome, id) {
+          if (mounted) setState(() => _res[nome] = id);
+        },
+        aviso: (t) {
+          if (mounted) setState(() => _status = t);
+        },
+        parar: () => !mounted,
+      );
+      // o que não achou fica "sem cifra"
+      for (final n in _nomes) {
+        if (_res[n] == null) _res[n] = '';
+      }
+      final achadas = _res.values.where((v) => v != null && v.isNotEmpty).toList();
+      final m = appState.albumRatings[a.key];
+      if (m is Map && _nomes.isNotEmpty) {
+        m['fx'] = [for (final n in _nomes) [n, _res[n] ?? '']];
+        appState.setAlbumCifras(a.key, achadas.cast<String>());
+      }
+      _status = achadas.isEmpty && _nomes.isNotEmpty
+          ? 'Nenhuma faixa desse álbum tem cifra no Cifra Club.'
+          : null;
+    } catch (e) {
+      if (!mounted) return; // saiu da tela: para e procura de novo da próxima vez
+      for (final n in _nomes) {
+        if (_res[n] == null) _res[n] = '';
+      }
+      _status = 'Não consegui procurar as cifras ($e).';
+    }
+    if (mounted) {
+      setState(() => _procurando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final w = MediaQuery.of(context).size.width;
+    final size = (w * 0.55).clamp(140, 240).toDouble();
+    final achadas = [
+      for (final n in _nomes)
+        if ((_res[n] ?? '').isNotEmpty) _res[n]!
+    ];
+    final capa = a.cover.isNotEmpty
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(a.cover,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (c, e, s) => SizedBox(
+                    width: size,
+                    height: size,
+                    child: Icon(Icons.album, size: size * 0.5))),
+          )
+        : SizedBox(
+            width: size, height: size, child: Icon(Icons.album, size: size * 0.5));
+    final sub = _status ??
+        (_nomes.isEmpty
+            ? ''
+            : '${achadas.length} de ${_nomes.length} faixas com cifra');
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          if (!_procurando)
+            IconButton(
+              tooltip: 'Procurar de novo',
+              icon: Icon(Icons.refresh),
+              onPressed: () {
+                final m = appState.albumRatings[a.key];
+                if (m is Map) m.remove('fx');
+                _res.clear();
+                _procurar();
+              },
+            ),
+        ],
+      ),
+      body: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 24),
+        itemCount: _nomes.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return CollectionHeader(
+              cover: capa,
+              title: a.title,
+              subtitle: '${a.artist}${sub.isEmpty ? '' : ' · $sub'}',
+              onShuffle: achadas.isEmpty
+                  ? null
+                  : () {
+                      final id = appState.randomSongId(achadas);
+                      if (id != null) openSong(context, id);
+                    },
+            );
+          }
+          final nome = _nomes[i - 1];
+          final r = _res[nome];
+          final tem = r != null && r.isNotEmpty;
+          final apagada = r != null && r.isEmpty;
+          return ListTile(
+            enabled: !apagada,
+            leading: SizedBox(
+              width: 28,
+              child: Center(
+                child: Text('$i',
+                    style: TextStyle(
+                        color: apagada
+                            ? cs.onSurface.withValues(alpha: 0.35)
+                            : cs.onSurfaceVariant)),
+              ),
+            ),
+            title: Text(nome,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: apagada ? cs.onSurface.withValues(alpha: 0.35) : null)),
+            subtitle: apagada
+                ? Text('sem cifra no Cifra Club',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withValues(alpha: 0.35)))
+                : null,
+            trailing: r == null
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : tem
+                    ? Icon(Icons.chevron_right, color: cs.onSurfaceVariant)
+                    : null,
+            onTap: tem ? () => openSong(context, r) : null,
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Compara nomes de artista sem ligar para grafia: "Cassis", "K-Sis",
@@ -656,8 +832,14 @@ bool _mesmoArtista(String a, String b) {
 String _semParenteses(String s) =>
     normText(s.replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '').replaceAll(RegExp(r'\s+-\s+.*$'), ''));
 
-Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou,
-    void Function(String texto) aviso) async {
+Future<List<String>> _cifrasDoAlbum(
+  RatedAlbum a, {
+  required void Function(List<String> nomes) faixas,
+  required void Function(String nome, String id) achou,
+  required void Function(String texto) aviso,
+  bool Function()? parar,
+}) async {
+  bool chega() => parar?.call() ?? false;
   // faixas do álbum (Deezer)
   var id = a.albumId;
   final m0 = appState.albumRatings[a.key];
@@ -676,7 +858,16 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
     }
   }
   if (id == null) throw Exception('álbum não encontrado no Deezer');
-  final faixas = await DeezerService.tracks(id);
+  final dz = await DeezerService.tracks(id);
+  // nomes que o álbum precisa (faixa dupla vira duas) — já mostra na tela
+  final nomes = <String>[];
+  for (final f in dz) {
+    final partes = partesDaFaixa(f.title);
+    for (final n in partes.length > 1 ? partes : [f.shortTitle]) {
+      if (!nomes.contains(n)) nomes.add(n);
+    }
+  }
+  faixas(nomes);
 
   // endereço do artista no Cifra Club. Nem sempre é o nome "limpo"
   // (ex.: a banda Cassis pode estar como /banda-cassis/): se você já abriu
@@ -746,16 +937,11 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
     }
   });
 
-  // nomes que o álbum precisa (faixa dupla vira duas)
-  final nomes = <String>[];
-  for (final f in faixas) {
-    final partes = partesDaFaixa(f.title);
-    nomes.addAll(partes.length > 1 ? partes : [f.shortTitle]);
-  }
   bool falta(String n) => !porTitulo.containsKey(_semParenteses(n));
 
   // a lista guardada do artista pode estar incompleta (só as mais
   // acessadas): faltou alguma? baixa a lista completa uma vez
+  if (chega()) throw Exception('parou');
   if (!atualizou && nomes.any(falta)) {
     try {
       await baixarLista();
@@ -767,7 +953,7 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
   // não bloquear), como a aba Álbuns faz ao tocar na faixa
   var buscas = 0;
   for (final n in nomes.where(falta).toList()) {
-    if (buscas >= 8) break;
+    if (buscas >= 8 || chega()) break;
     buscas++;
     aviso('Procurando as cifras… ("$n")');
     try {
@@ -786,6 +972,7 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
 
   final ids = <String>[];
   for (final nome in nomes) {
+    if (chega()) throw Exception('parou');
     final versoes = porTitulo[_semParenteses(nome)];
     if (versoes == null || versoes.isEmpty) continue;
     final p = versoes.length == 1
@@ -794,7 +981,7 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
     if (p == null || ids.contains(p)) continue;
     appState.ensurePending(p, nome, a.artist);
     ids.add(p);
-    achou(p);
+    achou(nome, p);
   }
   return ids;
 }

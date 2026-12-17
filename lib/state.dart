@@ -13,11 +13,11 @@ import 'models.dart';
 import 'style_catalog.dart';
 
 /// Versão do app (aparece em Configurações). Sobe a cada entrega.
-const appVersion = '1.9.7';
+const appVersion = '1.9.8';
 
 /// Número da versão (o que vem depois do + no pubspec.yaml). Sobe 1 a cada
 /// entrega: é ele que o aviso de atualização compara.
-const appBuild = 17;
+const appBuild = 18;
 
 final appState = AppState();
 
@@ -121,6 +121,7 @@ class AppState extends ChangeNotifier {
         'em': old['em'] ?? DateTime.now().millisecondsSinceEpoch,
         if (albumId != null) 'iv': 2 else if (old['iv'] != null) 'iv': old['iv'],
         if (albumId == null && old['cf3'] != null) 'cf3': old['cf3'],
+        if (albumId == null && old['fx'] != null) 'fx': old['fx'],
       };
     }
     _changed();
@@ -130,7 +131,10 @@ class AppState extends ChangeNotifier {
   void setAlbumInfo(String id, String cover, int albumId) {
     final m = albumRatings[id];
     if (m is! Map) return;
-    if (m['i'] != albumId) m.remove('cf3'); // álbum trocou: procura de novo
+    if (m['i'] != albumId) {
+      m.remove('cf3'); // álbum trocou: procura de novo
+      m.remove('fx');
+    }
     m['c'] = cover;
     m['i'] = albumId;
     m['iv'] = 2;

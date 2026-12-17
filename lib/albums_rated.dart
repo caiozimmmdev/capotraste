@@ -589,18 +589,18 @@ Future<void> compartilharAvaliados(BuildContext context) async {
 Future<void> abrirAlbumComoPlaylist(BuildContext context, RatedAlbum a) async {
   final ids = <String>[];
   final status = ValueNotifier<String?>(null);
-  // já procurou antes? abre direto, sem procurar de novo
   final m = appState.albumRatings[a.key];
-  final guardadas = m is Map && m['iv'] == 2 && m['cf3'] is List
-      ? (m['cf3'] as List).cast<String>().toList()
+  List<String> lista(String k) => m is Map && m[k] is List
+      ? (m[k] as List).map((e) => '$e').toList()
       : const <String>[];
-  final pronta = guardadas.isNotEmpty &&
-      guardadas.every((id) => appState.songs.containsKey(id));
-  if (pronta) {
-    ids.addAll(guardadas);
-  } else {
-    status.value = 'Procurando as cifras…';
+  // o que já foi achado antes (de qualquer versão do app) aparece NA HORA
+  final atual = m is Map && m['iv'] == 2 ? lista('cf3') : const <String>[];
+  for (final id in [...atual, ...lista('cf3'), ...lista('cf2'), ...lista('cf')]) {
+    if (!ids.contains(id) && appState.songs.containsKey(id)) ids.add(id);
   }
+  final pronta =
+      atual.isNotEmpty && atual.every((id) => appState.songs.containsKey(id));
+  if (!pronta) status.value = 'Procurando as cifras…';
   // abre a tela do álbum NA HORA; as músicas vão aparecendo nela
   Navigator.of(context).push(MaterialPageRoute(
     builder: (_) => PlaylistScreen(
@@ -621,10 +621,12 @@ Future<void> abrirAlbumComoPlaylist(BuildContext context, RatedAlbum a) async {
     status.value = ids.isEmpty
         ? 'Nenhuma faixa desse álbum tem cifra no Cifra Club.'
         : null;
-    if (ids.isNotEmpty) appState.setAlbumCifras(a.key, ids);
   } catch (e) {
-    status.value = 'Não consegui procurar as cifras ($e).';
+    status.value = ids.isEmpty ? 'Não consegui procurar as cifras ($e).' : null;
   }
+  // guarda tudo o que achou (as antigas continuam)
+  if (ids.isNotEmpty) appState.setAlbumCifras(a.key, List.of(ids));
+  appState.mudou();
 }
 
 /// Compara nomes de artista sem ligar para grafia: "Cassis", "K-Sis",
@@ -660,10 +662,18 @@ Future<List<String>> _cifrasDoAlbum(RatedAlbum a, void Function(String id) achou
   var id = a.albumId;
   final m0 = appState.albumRatings[a.key];
   if (id == null || !(m0 is Map && m0['iv'] == 2)) {
-    // confere se o álbum guardado é o certo (notas antigas)
-    await completarCapas();
-    final m = appState.albumRatings[a.key];
-    id = m is Map ? (m['i'] as num?)?.toInt() : null;
+    // confere SÓ este álbum (não espera a conferência de todos)
+    try {
+      final best = await _acharNaDiscografia(a.artist, a.title);
+      if (best != null) {
+        appState.setAlbumInfo(a.key, best.cover, best.id);
+        id = best.id;
+      }
+    } catch (_) {}
+    if (id == null) {
+      final m = appState.albumRatings[a.key];
+      id = m is Map ? (m['i'] as num?)?.toInt() : null;
+    }
   }
   if (id == null) throw Exception('álbum não encontrado no Deezer');
   final faixas = await DeezerService.tracks(id);

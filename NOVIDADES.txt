@@ -1,1 +1,1 @@
-Mesmas novidades da 1.9.5 (álbum favorito abre na hora; acha artistas com nomes escritos de jeitos diferentes), agora atualizando direto pelo app.
+Álbuns favoritos voltam a mostrar as músicas na hora (usa o que já tinha sido achado antes) e a tela mostra quando ainda está procurando.

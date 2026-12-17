@@ -601,12 +601,26 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                       ),
                     );
                   }
+                  if (todas.isEmpty && widget.status?.value != null) {
+                    // álbum ainda procurando (ou deu erro): mostra o que está acontecendo
+                    final procurando =
+                        widget.status!.value!.startsWith('Procurando');
+                    return Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(children: [
+                        if (procurando) const CircularProgressIndicator(),
+                        if (procurando) const SizedBox(height: 16),
+                        Text(widget.status!.value!, textAlign: TextAlign.center),
+                      ]),
+                    );
+                  }
                   if (todas.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.all(32),
+                    return Padding(
+                      padding: const EdgeInsets.all(32),
                       child: Center(
-                          child: Text(
-                              'Vazia — use os três pontinhos de uma música para salvar aqui')),
+                          child: Text(widget.coverUrl != null
+                              ? 'Nenhuma cifra encontrada para este álbum'
+                              : 'Vazia — use os três pontinhos de uma música para salvar aqui')),
                     );
                   }
                   if (songs.isEmpty) {

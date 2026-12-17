@@ -30,11 +30,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Na automação do GitHub a chave vem do segredo DEBUG_KEYSTORE_BASE64
+    // (variável CAPOTRASTE_KEYSTORE). No PC continua usando a debug normal.
+    val chaveCi = System.getenv("CAPOTRASTE_KEYSTORE")
+    if (chaveCi != null) {
+        signingConfigs {
+            create("ci") {
+                storeFile = file(chaveCi)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (chaveCi != null) "ci" else "debug")
         }
     }
 }

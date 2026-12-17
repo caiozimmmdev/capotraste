@@ -76,7 +76,8 @@ jobs:
           fi
           mkdir -p ~/.android
           echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -i 'SHA-256' || true
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -i 'SHA256:' || true
+          echo "CAPOTRASTE_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -105,6 +106,14 @@ jobs:
         run: |
           mkdir -p saida
           cp build/app/outputs/flutter-apk/app-release.apk saida/Capotraste.apk
+          # confere se o APK foi assinado com a chave do segredo
+          esperado=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}')
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          obtido=$("$apksigner" verify --print-certs saida/Capotraste.apk | grep 'SHA-256 digest' | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F')
+          echo "esperado: $esperado"; echo "no APK:   $obtido"
+          if [ "$PUBLICAR" = "true" ] && [ "$(echo $esperado | tr -d ':')" != "$obtido" ]; then
+            echo "::error::O APK não saiu assinado com a sua chave. Release cancelada."; exit 1
+          fi
           novidades=$(cat NOVIDADES.txt 2>/dev/null || true)
           jq -n --arg versao "$NOME" --argjson build "$BUILD" \
                 --arg apk "https://github.com/$REPO/releases/download/v$NOME/Capotraste.apk" \

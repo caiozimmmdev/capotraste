@@ -85,6 +85,9 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # mesma versão do Flutter do PC do Caio (ver .dart_tool/version lá).
+          # Ao atualizar o Flutter no PC, troque aqui também.
+          flutter-version: '3.47.2'
           channel: stable
           cache: true
 

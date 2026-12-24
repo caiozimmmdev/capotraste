@@ -1,0 +1,42 @@
+# Plano B para gerar o Capotraste.ipa quando o GitHub está sem Mac livre.
+# Só roda quando alguém clica em "Start new build" no codemagic.io
+# (o plano grátis tem 250 minutos por mês). O IPA sai sem assinatura: quem
+# assina é o Sideloadly, no PC.
+definitions:
+  ambiente: &ambiente
+    flutter: 3.47.2 # a mesma do release.yml
+    xcode: latest
+    cocoapods: default
+
+workflows:
+  iphone:
+    name: Capotraste iPhone (IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment: *ambiente
+    scripts:
+      - name: Baixar pacotes
+        script: flutter pub get --enforce-lockfile
+      - name: Compilar para iPhone
+        script: flutter build ios --release --no-codesign
+      - name: Montar o IPA
+        script: |
+          mkdir -p saida/Payload
+          cp -R build/ios/iphoneos/Runner.app saida/Payload/
+          cd saida && zip -qry Capotraste.ipa Payload && rm -r Payload
+    artifacts:
+      - saida/Capotraste.ipa
+
+  iphone-teste:
+    name: Teste no simulador
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment: *ambiente
+    scripts:
+      - name: Baixar pacotes
+        script: flutter pub get --enforce-lockfile
+      - name: Testar no simulador
+        script: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          flutter test integration_test/iphone_test.dart -d "$id"

@@ -13,11 +13,11 @@ import 'models.dart';
 import 'style_catalog.dart';
 
 /// Versão do app (aparece em Configurações). Sobe a cada entrega.
-const appVersion = '1.9.8';
+const appVersion = '1.9.9';
 
 /// Número da versão (o que vem depois do + no pubspec.yaml). Sobe 1 a cada
 /// entrega: é ele que o aviso de atualização compara.
-const appBuild = 18;
+const appBuild = 19;
 
 final appState = AppState();
 

@@ -1,1 +1,1 @@
-Álbum favorito agora mostra todas as faixas na hora: cada uma procura a cifra sozinha, as que não têm ficam apagadas, e da segunda vez já abre tudo pronto.
+Agora também dá para usar no iPhone, com backup diário numa pasta do iCloud Drive.

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'models.dart';
+import 'pasta_iphone.dart';
 import 'state.dart';
 
 String _safe(String s) {
@@ -25,6 +26,7 @@ Future<ShareResult> _shareJson(
   await f.writeAsString(jsonEncode(data));
   return SharePlus.instance.share(ShareParams(
     files: [XFile(f.path, mimeType: 'application/json')],
+    sharePositionOrigin: origemDoCompartilhar,
     subject: subject,
     text: subject,
   ));
@@ -40,7 +42,8 @@ Future<void> sharePlaylistText(Playlist p) async {
     b.writeln('${i++}. ${s.title} — ${s.artist}');
     b.writeln('   https://www.cifraclub.com.br${s.id}');
   }
-  await SharePlus.instance.share(ShareParams(text: b.toString().trim()));
+  await SharePlus.instance.share(ShareParams(
+      text: b.toString().trim(), sharePositionOrigin: origemDoCompartilhar));
 }
 
 /// Arquivo que outro celular com o Capotraste importa (traz as cifras junto).

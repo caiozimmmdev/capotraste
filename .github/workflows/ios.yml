@@ -1,0 +1,89 @@
+# Gera o Capotraste.ipa (o instalador do iPhone), SEM assinatura: quem assina
+# é o Sideloadly, no PC do Caio, com o Apple ID dele.
+#
+# Roda quando algo do app muda (só teste, o arquivo fica em "Artifacts") e
+# quando o release.yml publica uma versão (aí o IPA vai junto na Release).
+
+name: iPhone
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['lib/**', 'ios/**', 'assets/**', 'integration_test/**', 'pubspec.*', '.github/workflows/ios.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      publicar:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2' # a mesma do release.yml
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Compilar para iPhone
+        run: flutter build ios --release --no-codesign
+      - name: Montar o IPA
+        run: |
+          mkdir -p saida/Payload
+          cp -R build/ios/iphoneos/Runner.app saida/Payload/
+          cd saida
+          /usr/libexec/PlistBuddy -c Print Payload/Runner.app/Info.plist | grep -E "CFBundle(Identifier|ShortVersion|DisplayName)|MinimumOS"
+          zip -qry Capotraste.ipa Payload
+          rm -r Payload
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Capotraste-iPhone
+          path: saida/Capotraste.ipa
+      - name: Colocar na Release
+        if: inputs.publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nome=$(grep -E '^version:' pubspec.yaml | tr -d '\r' | awk '{print $2}')
+          gh release upload "v${nome%%+*}" saida/Capotraste.ipa --clobber
+
+  simulador:
+    if: ${{ !inputs.publicar }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Ligar um iPhone simulado
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          echo "SIM=$id" >> "$GITHUB_ENV"
+      - name: Testar no simulador
+        run: |
+          mkdir fotos
+          ( while true; do xcrun simctl io "$SIM" screenshot "fotos/$(date +%H%M%S).png" >/dev/null 2>&1; sleep 6; done ) &
+          fotografo=$!
+          r=0
+          flutter test integration_test/iphone_test.dart -d "$SIM" || r=$?
+          kill $fotografo
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos-do-simulador
+          path: fotos

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
+import 'pasta_iphone.dart';
 import 'state.dart';
 
 /// Pasta pública do celular (Download/Capotraste). Fica FORA do app, então
@@ -21,7 +22,7 @@ bool _running = false;
 /// e quando ele volta para a tela. [force] faz mesmo que já tenha feito hoje.
 /// Devolve o caminho do arquivo salvo, ou null se não conseguiu.
 Future<String?> runAutoBackup({bool force = false}) async {
-  if (!Platform.isAndroid || _running) return null;
+  if (!(Platform.isAndroid || Platform.isIOS) || _running) return null;
   final today = _day(DateTime.now());
   if (!force && appState.lastAutoDay == today) return null;
   // nada para guardar ainda (só as playlists prontas, sem cifra baixada),
@@ -34,6 +35,14 @@ Future<String?> runAutoBackup({bool force = false}) async {
   _running = true;
   try {
     final data = jsonEncode(appState.exportAll());
+    if (Platform.isIOS) {
+      // iPhone: pasta escolhida em Configurações (null = ainda não escolheu)
+      const prefixo = 'Capotraste-iphone-';
+      final pasta = await gravarNaPasta('$prefixo$today.json', data,
+          prefixo: prefixo, manter: _keep);
+      if (pasta != null) appState.markAutoBackup(today, pasta);
+      return pasta;
+    }
     final name = 'Capotraste-backup-$today.json';
     var saved = await _write(name, data);
     if (saved == null) {

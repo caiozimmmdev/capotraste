@@ -17,9 +17,13 @@ void main() {
   testWidgets('abre, importa o backup, grava o do dia e carrega página',
       (tester) async {
     await app.main();
-    for (var i = 0; i < 16; i++) {
+    // espera a abertura animada terminar
+    for (var i = 0;
+        i < 60 && find.text('Escolher backup').evaluate().isEmpty;
+        i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
+    await tester.pump(const Duration(seconds: 1));
     // instalação nova: tem que perguntar pelo backup
     expect(find.text('Escolher backup'), findsOneWidget);
     await tester.tap(find.text('Começar do zero'));

@@ -13,11 +13,11 @@ import 'models.dart';
 import 'style_catalog.dart';
 
 /// Versão do app (aparece em Configurações). Sobe a cada entrega.
-const appVersion = '1.10.0';
+const appVersion = '1.11.0';
 
 /// Número da versão (o que vem depois do + no pubspec.yaml). Sobe 1 a cada
 /// entrega: é ele que o aviso de atualização compara.
-const appBuild = 20;
+const appBuild = 21;
 
 final appState = AppState();
 
@@ -92,6 +92,21 @@ class AppState extends ChangeNotifier {
   /// Últimas cifras abertas (a mais recente primeiro) e contagem de aberturas.
   final List<String> recentIds = [];
   final Map<String, int> plays = {};
+
+  /// "Meu tom": quantos semitons acima ou abaixo do original você gosta de
+  /// tocar. A chave é o link da VERSÃO da cifra, porque cada versão pode
+  /// estar escrita em um tom diferente.
+  final Map<String, int> meusTons = {};
+
+  /// Salva o seu tom de uma versão da cifra; null apaga.
+  void setMeuTom(String versao, int? semitons) {
+    if (semitons == null) {
+      meusTons.remove(versao);
+    } else {
+      meusTons[versao] = semitons;
+    }
+    _changed();
+  }
 
   late Directory _dir;
   late File _file;
@@ -257,6 +272,10 @@ class AppState extends ChangeNotifier {
         if (pl is Map) {
           pl.forEach((k, v) => plays[k as String] = (v as num).toInt());
         }
+        final mt = j['meusTons'];
+        if (mt is Map) {
+          mt.forEach((k, v) => meusTons[k as String] = (v as num).toInt());
+        }
         final ai = j['artistImages'];
         if (ai is Map) {
           ai.forEach((k, v) => artistImages[k as String] = v as String);
@@ -371,6 +390,7 @@ class AppState extends ChangeNotifier {
         'shortcuts': shortcuts,
         'recent': recentIds,
         'plays': plays,
+        'meusTons': meusTons,
         'artistImages': artistImages,
         'albumRatings': albumRatings,
       }));
@@ -550,6 +570,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteSong(String id) async {
+    for (final v in songs[id]?.versions ?? const <SongVersion>[]) {
+      meusTons.remove(v.path);
+    }
     songs.remove(id);
     favs.remove(id);
     recentIds.remove(id);
@@ -860,6 +883,7 @@ class AppState extends ChangeNotifier {
       'shortcuts': shortcuts,
       'recent': recentIds,
       'plays': plays,
+      'meusTons': meusTons,
       'albumRatings': albumRatings,
       'covers': covers,
       'favArtists': favArtists,
@@ -1019,6 +1043,12 @@ class AppState extends ChangeNotifier {
         final n = (v as num).toInt();
         if (n > (plays[k as String] ?? 0)) plays[k] = n;
       });
+    }
+    final mt = j['meusTons'];
+    if (mt is Map) {
+      // o tom salvo neste celular vale mais que o do backup
+      mt.forEach((k, v) =>
+          meusTons.putIfAbsent(k as String, () => (v as num).toInt()));
     }
     final ar = j['albumRatings'];
     if (ar is Map) {

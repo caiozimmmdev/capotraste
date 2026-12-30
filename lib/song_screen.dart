@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'cifra_service.dart';
 import 'marca_zimmmdev.dart';
+import 'meu_tom.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'state.dart';
@@ -351,6 +352,71 @@ class _SongScreenState extends State<SongScreen> {
     }
   }
 
+  /// Link da versão aberta (o "Meu tom" é guardado por versão).
+  String _versaoAberta(Song song) =>
+      song.versions[song.current.clamp(0, song.versions.length - 1)].path;
+
+  /// Toque no "Meu tom": sem tom salvo, salva o que está na tela; com tom
+  /// salvo, vai para ele (e, se já estiver nele, volta ao original).
+  void _tocarMeuTom(String versao) {
+    final salvo = appState.meusTons[versao];
+    if (salvo != null) {
+      setState(() => _transpose = _transpose == salvo ? 0 : salvo);
+    } else if (_transpose == 0) {
+      _msg('Ajuste o tom no - ou no + e toque em Salvar tom.');
+    } else {
+      _salvarMeuTom(versao);
+    }
+  }
+
+  void _salvarMeuTom(String versao) {
+    appState.setMeuTom(versao, _transpose);
+    _msg('Meu tom salvo: ${nomeDoTom(_transpose)}. '
+        'Segure o botão para trocar ou apagar.');
+  }
+
+  /// Segurar o "Meu tom": trocar pelo tom da tela ou apagar.
+  Future<void> _opcoesMeuTom(String versao) async {
+    final salvo = appState.meusTons[versao];
+    if (salvo == null) return _tocarMeuTom(versao);
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text('Meu tom: ${nomeDoTom(salvo)}',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ),
+          if (_transpose != 0 && _transpose != salvo)
+            ListTile(
+              leading: Icon(Icons.star),
+              title: Text('Trocar pelo tom de agora (${nomeDoTom(_transpose)})'),
+              onTap: () => Navigator.pop(ctx, 'trocar'),
+            )
+          else
+            ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Para trocar, ajuste o tom no - ou no + '
+                  'e segure o botão de novo'),
+            ),
+          ListTile(
+            leading: Icon(Icons.delete_outline),
+            title: Text('Apagar meu tom'),
+            onTap: () => Navigator.pop(ctx, 'apagar'),
+          ),
+        ]),
+      ),
+    );
+    if (escolha == null || !mounted) return;
+    if (escolha == 'trocar') {
+      _salvarMeuTom(versao);
+    } else {
+      appState.setMeuTom(versao, null);
+      _msg('Meu tom apagado');
+    }
+  }
+
   Widget _line(Line l, TextStyle base, Color chordColor, bool dark) {
     final style = _chordStyle;
     final spans = <InlineSpan>[];
@@ -446,6 +512,8 @@ class _SongScreenState extends State<SongScreen> {
         }
         if (_isPending(song)) return _pendingView(context, song);
         final fav = appState.favs.contains(song.id);
+        final versao = _versaoAberta(song);
+        final meuTom = appState.meusTons[versao];
         final theme = Theme.of(context);
         final cs = theme.colorScheme;
         final isDark = theme.brightness == Brightness.dark;
@@ -696,15 +764,32 @@ class _SongScreenState extends State<SongScreen> {
                   Row(children: [
                     const Text('Tom'),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.remove_circle_outline),
                       onPressed: () => setState(() => _transpose--),
                     ),
                     Text(_transpose > 0 ? '+$_transpose' : '$_transpose'),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.add_circle_outline),
                       onPressed: () => setState(() => _transpose++),
                     ),
-                    const Spacer(),
+                    // encolhe em telas estreitas em vez de estourar a linha
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: BotaoMeuTom(
+                            salvo: meuTom,
+                            atual: _transpose,
+                            onTap: () => _tocarMeuTom(versao),
+                            onLongPress: () => _opcoesMeuTom(versao),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     FilterChip(
                       avatar: Icon(
                           appState.showTabs ? Icons.check : Icons.music_note,

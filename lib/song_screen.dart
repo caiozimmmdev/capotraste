@@ -5,6 +5,7 @@ import 'app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'cifra_service.dart';
+import 'marca_zimmmdev.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'state.dart';
@@ -138,6 +139,16 @@ class _SongScreenState extends State<SongScreen> {
           Text(song.artist,
               style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
         ]),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Align(
+          alignment: Alignment.centerRight,
+          heightFactor: 1,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 14, bottom: 6),
+            child: ZDoCanto(),
+          ),
+        ),
       ),
       body: Center(
         child: Padding(
@@ -532,7 +543,8 @@ class _SongScreenState extends State<SongScreen> {
             backgroundColor: bg,
             body: SafeArea(
               child: Stack(children: [
-                scroll,
+                // faixa livre embaixo para o Z não ficar sobre a letra
+                Positioned.fill(bottom: 22, child: scroll),
                 Positioned(
                   right: 4,
                   top: 4,
@@ -547,6 +559,11 @@ class _SongScreenState extends State<SongScreen> {
                       onPressed: () => setState(() => _stage = false),
                     ),
                   ]),
+                ),
+                Positioned(
+                  right: 12,
+                  bottom: 6,
+                  child: ZDoCanto(cor: textColor),
                 ),
               ]),
             ),
@@ -732,6 +749,14 @@ class _SongScreenState extends State<SongScreen> {
                         setState(() => _setEff((_effFs + 1).clamp(8.0, 40.0))),
                   ),
                 ]),
+                // assinatura ZimmmDev
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6, bottom: 2),
+                    child: ZDoCanto(),
+                  ),
+                ),
               ]),
             ),
           ),

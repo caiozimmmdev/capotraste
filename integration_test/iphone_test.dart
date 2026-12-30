@@ -65,7 +65,9 @@ void main() {
     }));
     expect(msg, contains('1 cifras novas'));
 
-    // sem pasta escolhida não grava nada
+    // a parte nativa responde, e sem pasta escolhida não grava nada
+    const canal = MethodChannel('capotraste/pasta');
+    expect(await canal.invokeMethod('nome'), isNull);
     expect(await runAutoBackup(force: true), isNull);
 
     final docs = await getApplicationDocumentsDirectory();
@@ -76,7 +78,6 @@ void main() {
     }
     final doRedmi = File('${pasta.path}/Capotraste-backup-2020-01-01.json')
       ..writeAsStringSync('{}');
-    const canal = MethodChannel('capotraste/pasta');
     await canal.invokeMethod('pastaDeTeste', pasta.path);
     expect(await runAutoBackup(force: true), 'PastaTeste');
     final nossos = pasta

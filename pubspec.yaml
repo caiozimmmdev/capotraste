@@ -2,7 +2,7 @@ name: minhas_cifras
 description: "Capotraste - suas cifras, seu jeito."
 publish_to: 'none'
 
-version: 1.9.8+18
+version: 1.10.0+20
 
 environment:
   sdk: ^3.13.2
@@ -44,10 +44,10 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#000000"
-  image: assets/splash_logo.png
+  image: assets/splash_vazio.png
   android_12:
     color: "#000000"
-    image: assets/splash_logo.png
+    image: assets/splash_vazio.png
 
 flutter:
   uses-material-design: true

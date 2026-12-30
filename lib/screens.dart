@@ -5,6 +5,7 @@ import 'albums_tab.dart';
 import 'backdrops.dart';
 import 'em_alta.dart' show emAltaId;
 import 'home_tab.dart';
+import 'marca_zimmmdev.dart';
 import 'models.dart';
 import 'playlist_dialogs.dart';
 import 'playlist_art.dart';
@@ -249,6 +250,19 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// O Z da ZimmmDev no canto direito da barra de baixo, que fica visível em
+  /// todas as telas das abas.
+  Widget _comZ(Widget barra) => Stack(children: [
+        barra,
+        Positioned(
+          right: 12,
+          bottom: (MediaQuery.viewPaddingOf(context).bottom - 4)
+              .clamp(2.0, 100.0)
+              .toDouble(),
+          child: ZDoCanto(),
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -277,9 +291,9 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: NavigationBarTheme(
           data: NavigationBarThemeData(
             labelTextStyle:
-            const WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+            const WidgetStatePropertyAll(TextStyle(fontSize: 11, letterSpacing: 0)),
           ),
-          child: NavigationBar(
+          child: _comZ(NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: _trocar,
             destinations: const [
@@ -291,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
               NavigationDestination(
                   icon: Icon(Icons.settings), label: 'Configurações'),
             ],
-          ),
+          )),
         ),
       ),
     );

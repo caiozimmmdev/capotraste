@@ -9,6 +9,7 @@
 // "anônimo" (o próprio Firebase cria um id para o aparelho).
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
+import 'pasta_iphone.dart';
 import 'state.dart';
 
 /// Amarelo do "traste" do logo (cor do botão Compartilhar).
@@ -33,11 +35,16 @@ const _opcoes = FirebaseOptions(
   storageBucket: 'capotraste-11eff.firebasestorage.app',
 );
 
+/// Falta cadastrar o app de iPhone no Firebase.
+const _semIphone = 'iphone-sem-firebase';
+
 bool _iniciado = false;
 Future<void>? _iniciando;
 
 /// Liga o Firebase e entra como anônimo. Pode chamar várias vezes.
 Future<String> _entrar() async {
+  // o Firebase fecha o app se receber os dados do Android no iPhone
+  if (Platform.isIOS) throw Exception(_semIphone);
   _iniciando ??= () async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(options: _opcoes);
@@ -82,6 +89,9 @@ List<Map<String, String>> _musicasDe(Playlist p) => [
 /// Mensagem amigável para os erros mais comuns.
 String erroAmigavel(Object e) {
   final s = e.toString();
+  if (s.contains(_semIphone)) {
+    return 'A playlist em conjunto ainda não funciona no iPhone.';
+  }
   if (s.contains('permission-denied')) {
     return 'O Firebase recusou (regras do Firestore ou login anônimo desligado).';
   }
@@ -105,7 +115,7 @@ String _chave(List<String> ids) => ids.join('\n');
 
 /// Chamada ao abrir o app: volta a ouvir as playlists em conjunto.
 void iniciarPlaylistsEmConjunto() {
-  if (_ligado) return;
+  if (_ligado || Platform.isIOS) return;
   _ligado = true;
   appState.addListener(_conferirMudancasLocais);
   _reconectarTodas();
@@ -483,7 +493,9 @@ class _FolhaCompartilharState extends State<_FolhaCompartilhar> {
                     icon: const Icon(Icons.send),
                     label: const Text('Enviar'),
                     onPressed: () => SharePlus.instance
-                        .share(ShareParams(text: _textoConvite(p, code))),
+                        .share(ShareParams(
+                            text: _textoConvite(p, code),
+                            sharePositionOrigin: origemDoCompartilhar)),
                   ),
                 ),
               ]),

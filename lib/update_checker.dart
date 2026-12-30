@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -65,6 +66,7 @@ Future<NovaVersao?> conferirAtualizacao({bool force = false}) async {
 /// Baixa o APK novo: abre o link no navegador do celular, que baixa e
 /// oferece instalar (por cima, sem perder nada).
 Future<void> baixarAtualizacao(BuildContext context, NovaVersao v) async {
+  if (Platform.isIOS) return _explicarNoIphone(context, v);
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -91,6 +93,29 @@ Future<void> baixarAtualizacao(BuildContext context, NovaVersao v) async {
     ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Não consegui abrir o download.')));
   }
+}
+
+/// No iPhone o app não consegue se instalar: quem instala é o Sideloadly, no PC.
+Future<void> _explicarNoIphone(BuildContext context, NovaVersao v) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Capotraste ${v.versao}'),
+      content: SingleChildScrollView(
+        child: Text([
+          if (v.novidades.isNotEmpty) 'Novidades:\n${v.novidades}\n',
+          'No iPhone a instalação é pelo PC. Baixe o Capotraste.ipa em '
+              'github.com/$githubUsuario/$githubRepo/releases e instale com o '
+              'Sideloadly por cima do app, com o mesmo Apple ID. '
+              'Não desinstale antes.',
+        ].join('\n')),
+      ),
+      actions: [
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx), child: Text('Entendi')),
+      ],
+    ),
+  );
 }
 
 /// Faixa no topo da Início quando tem versão nova.

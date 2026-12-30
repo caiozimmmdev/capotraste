@@ -11,6 +11,7 @@ import 'cifra_service.dart';
 import 'deezer_service.dart';
 import 'models.dart' show limparTitulo, partesDaFaixa;
 import 'screens.dart';
+import 'pasta_iphone.dart';
 import 'song_menu.dart' show CollectionHeader;
 import 'state.dart';
 import 'style_catalog.dart' show normText;
@@ -568,6 +569,7 @@ Future<void> compartilharAvaliados(BuildContext context) async {
               await SharePlus.instance.share(ShareParams(
                 files: [XFile(f.path, mimeType: 'image/png')],
                 text: 'Meus álbuns avaliados no Capotraste',
+                sharePositionOrigin: origemDoCompartilhar,
               ));
               if (ctx.mounted) Navigator.pop(ctx);
             } catch (e) {

@@ -24,6 +24,6 @@ android/app/src/main/java/io/flutter/plugins/
 *.jks
 *.keystore
 
-# iOS / outros (não usados)
+# iOS
 ios/Pods/
 ios/.symlinks/

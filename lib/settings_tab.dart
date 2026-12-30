@@ -1,5 +1,8 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'auto_backup.dart';
+import 'pasta_iphone.dart';
 import 'share_helpers.dart';
 import 'state.dart';
 import 'update_checker.dart';
@@ -138,32 +141,35 @@ class SettingsTab extends StatelessWidget {
           ),
           const Divider(),
           const _Header('Backup'),
-          ListTile(
-            leading: Icon(appState.lastAutoDay.isEmpty
-                ? Icons.cloud_off
-                : Icons.verified_outlined),
-            title: Text('Backup automático (1 por dia)'),
-            subtitle: Text(appState.lastAutoDay.isEmpty
-                ? 'Ainda não foi feito. Ele é salvo sozinho na pasta '
-                'Download/Capotraste do celular, que não é apagada se você '
-                'desinstalar o app.'
-                : 'Último: ${_fmtDay(appState.lastAutoDay)} em Download/Capotraste '
-                '(guarda os 7 últimos).'),
-            trailing: TextButton(
-              onPressed: () async {
-                final r = await runAutoBackup(force: true);
-                if (context.mounted) {
-                  _msg(
-                      context,
-                      r != null
-                          ? 'Backup salvo em Download/Capotraste.'
-                          : 'Não consegui salvar. Confira se o app tem '
-                          'permissão de arquivos (Configurações do Android).');
-                }
-              },
-              child: Text('Fazer agora'),
+          if (Platform.isIOS)
+            const _BackupIphone()
+          else
+            ListTile(
+              leading: Icon(appState.lastAutoDay.isEmpty
+                  ? Icons.cloud_off
+                  : Icons.verified_outlined),
+              title: Text('Backup automático (1 por dia)'),
+              subtitle: Text(appState.lastAutoDay.isEmpty
+                  ? 'Ainda não foi feito. Ele é salvo sozinho na pasta '
+                  'Download/Capotraste do celular, que não é apagada se você '
+                  'desinstalar o app.'
+                  : 'Último: ${_fmtDay(appState.lastAutoDay)} em Download/Capotraste '
+                  '(guarda os 7 últimos).'),
+              trailing: TextButton(
+                onPressed: () async {
+                  final r = await runAutoBackup(force: true);
+                  if (context.mounted) {
+                    _msg(
+                        context,
+                        r != null
+                            ? 'Backup salvo em Download/Capotraste.'
+                            : 'Não consegui salvar. Confira se o app tem '
+                            'permissão de arquivos (Configurações do Android).');
+                  }
+                },
+                child: Text('Fazer agora'),
+              ),
             ),
-          ),
           ListTile(
             leading: const Icon(Icons.upload_file),
             title: const Text('Exportar backup'),
@@ -250,4 +256,89 @@ class _Header extends StatelessWidget {
             fontWeight: FontWeight.bold,
             color: Theme.of(context).colorScheme.primary)),
   );
+}
+
+/// Backup automático no iPhone: precisa escolher a pasta uma vez.
+class _BackupIphone extends StatefulWidget {
+  const _BackupIphone();
+  @override
+  State<_BackupIphone> createState() => _BackupIphoneState();
+}
+
+class _BackupIphoneState extends State<_BackupIphone> {
+  String? _pasta;
+
+  @override
+  void initState() {
+    super.initState();
+    _ler();
+  }
+
+  Future<void> _ler() async {
+    try {
+      final p = await pastaDoBackup();
+      if (mounted) setState(() => _pasta = p);
+    } catch (_) {}
+  }
+
+  void _msg(String t) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t)));
+  }
+
+  Future<void> _escolher() async {
+    try {
+      final p = await escolherPastaDoBackup();
+      if (p == null) return;
+      if (mounted) setState(() => _pasta = p);
+      await _fazer();
+    } catch (e) {
+      _msg('Não consegui usar essa pasta: $e');
+    }
+  }
+
+  Future<void> _fazer() async {
+    final r = await runAutoBackup(force: true);
+    _msg(r != null
+        ? 'Backup salvo em "$r".'
+        : 'Não consegui salvar. Escolha a pasta de novo (e confira se já tem '
+            'alguma cifra baixada).');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // a lista de Configurações redesenha quando o appState muda, mas este
+    // widget é const: por isso ele escuta por conta própria
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final dia = appState.lastAutoDay.split('-').reversed.join('/');
+        return Column(children: [
+          ListTile(
+            leading: Icon(
+                _pasta == null ? Icons.cloud_off : Icons.verified_outlined),
+            title: Text('Backup automático (1 por dia)'),
+            subtitle: Text(_pasta == null
+                ? 'Escolha uma pasta do iCloud Drive. Ela não é apagada se '
+                    'você desinstalar o app.'
+                : dia.isEmpty
+                    ? 'Pasta "$_pasta". Ainda não foi feito.'
+                    : 'Pasta "$_pasta". Último: $dia (guarda os 7 últimos).'),
+            trailing: TextButton(
+              onPressed: _pasta == null ? _escolher : _fazer,
+              child: Text(_pasta == null ? 'Escolher' : 'Fazer agora'),
+            ),
+          ),
+          if (_pasta != null)
+            ListTile(
+              leading: const Icon(Icons.folder_open),
+              title: Text('Trocar a pasta do backup'),
+              onTap: _escolher,
+            ),
+        ]);
+      },
+    );
+  }
 }

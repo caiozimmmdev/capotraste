@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 enum FetchFail { notFound, blocked, timeout, noContent }
 
@@ -65,7 +67,15 @@ class _WebFetcherState extends State<WebFetcher> {
   Future<void> _queue = Future.value();
   DateTime _lastEnd = DateTime.fromMillisecondsSinceEpoch(0);
 
-  static const _mobileUA =
+  /// No iPhone o motor é o do Safari, então o site recebe a página do Safari.
+  static final _mobileUA = Platform.isIOS ? _iphoneUA : _androidUA;
+
+  static const _iphoneUA =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) '
+      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 '
+      'Mobile/15E148 Safari/604.1';
+
+  static const _androidUA =
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
@@ -75,7 +85,11 @@ class _WebFetcherState extends State<WebFetcher> {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-  WebViewController _newController() => WebViewController()
+  // no iPhone, sem "inline" um vídeo da página abriria em tela cheia
+  WebViewController _newController() => (Platform.isIOS
+      ? WebViewController.fromPlatformCreationParams(
+          WebKitWebViewControllerCreationParams(allowsInlineMediaPlayback: true))
+      : WebViewController())
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..setUserAgent(_mobileUA);
 

@@ -137,3 +137,11 @@ jobs:
             --notes-file NOVIDADES.txt \
             --target "$GITHUB_SHA" \
             --latest
+
+  # o instalador do iPhone vai na mesma Release (se falhar, o do Android já saiu)
+  iphone:
+    needs: apk
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publicar)
+    uses: ./.github/workflows/ios.yml
+    with:
+      publicar: true

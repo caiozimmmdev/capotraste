@@ -13,11 +13,11 @@ import 'models.dart';
 import 'style_catalog.dart';
 
 /// Versão do app (aparece em Configurações). Sobe a cada entrega.
-const appVersion = '1.11.0';
+const appVersion = '1.12.0';
 
 /// Número da versão (o que vem depois do + no pubspec.yaml). Sobe 1 a cada
 /// entrega: é ele que o aviso de atualização compara.
-const appBuild = 21;
+const appBuild = 22;
 
 final appState = AppState();
 
@@ -92,6 +92,69 @@ class AppState extends ChangeNotifier {
   /// Últimas cifras abertas (a mais recente primeiro) e contagem de aberturas.
   final List<String> recentIds = [];
   final Map<String, int> plays = {};
+
+  /// Quando cada música foi tocada pela última vez (link -> ms). Só conta
+  /// depois de um tempinho com a cifra aberta (ver vitrine.dart).
+  final Map<String, int> ultimaVez = {};
+
+  /// Três pontinhos da Início: link -> {'m': marca, 'em': ms, 't': título,
+  /// 'a': artista}. As marcas estão em vitrine.dart.
+  final Map<String, Map<String, dynamic>> marcas = {};
+
+  /// Quando cada música apareceu pela última vez na vitrine da Início e no
+  /// "Em alta hoje" (link -> ms), para não repetir sempre as mesmas.
+  final Map<String, int> vistas = {};
+  final Map<String, int> emAltaVistas = {};
+
+  /// A vitrine montada hoje (null = montar de novo).
+  Map<String, dynamic>? vitrine;
+
+  /// Dia da última busca de músicas dos seus artistas para a vitrine.
+  String vitrineBusca = '';
+
+  void marcarTocada(String id) {
+    ultimaVez[id] = DateTime.now().millisecondsSinceEpoch;
+    _changed();
+  }
+
+  void marcarMusica(String path, String marca, String title, String artist) {
+    marcas[path] = {
+      'm': marca,
+      'em': DateTime.now().millisecondsSinceEpoch,
+      't': title,
+      'a': artist,
+    };
+    _changed();
+  }
+
+  void desmarcarMusica(String path) {
+    marcas.remove(path);
+    _changed();
+  }
+
+  void _lerInicio(Map<String, dynamic> j) {
+    void mapa(String k, Map<String, int> destino) {
+      final m = j[k];
+      if (m is! Map) return;
+      m.forEach((a, b) {
+        final n = (b as num).toInt();
+        if (n > (destino[a as String] ?? 0)) destino[a] = n;
+      });
+    }
+
+    mapa('ultimaVez', ultimaVez);
+    mapa('vistas', vistas);
+    mapa('emAltaVistas', emAltaVistas);
+    final mk = j['marcas'];
+    if (mk is Map) {
+      mk.forEach((k, v) {
+        if (v is Map) {
+          marcas.putIfAbsent(
+              k as String, () => Map<String, dynamic>.from(v));
+        }
+      });
+    }
+  }
 
   /// "Meu tom": quantos semitons acima ou abaixo do original você gosta de
   /// tocar. A chave é o link da VERSÃO da cifra, porque cada versão pode
@@ -276,6 +339,10 @@ class AppState extends ChangeNotifier {
         if (mt is Map) {
           mt.forEach((k, v) => meusTons[k as String] = (v as num).toInt());
         }
+        _lerInicio(j);
+        final vt = j['vitrine'];
+        if (vt is Map<String, dynamic>) vitrine = vt;
+        vitrineBusca = j['vitrineBusca'] as String? ?? '';
         final ai = j['artistImages'];
         if (ai is Map) {
           ai.forEach((k, v) => artistImages[k as String] = v as String);
@@ -391,6 +458,12 @@ class AppState extends ChangeNotifier {
         'recent': recentIds,
         'plays': plays,
         'meusTons': meusTons,
+        'ultimaVez': ultimaVez,
+        'marcas': marcas,
+        'vistas': vistas,
+        'emAltaVistas': emAltaVistas,
+        'vitrine': vitrine,
+        'vitrineBusca': vitrineBusca,
         'artistImages': artistImages,
         'albumRatings': albumRatings,
       }));
@@ -446,8 +519,13 @@ class AppState extends ChangeNotifier {
           kind: 'estilo', icon: 'fire', color: 4);
       playlists.add(p);
     }
+    final agora = DateTime.now().millisecondsSinceEpoch;
+    for (final id in antigas) {
+      emAltaVistas.putIfAbsent(id, () => agora);
+    }
     p.songIds.clear();
     for (final (title, artist, path) in lista) {
+      emAltaVistas[path] = agora;
       songs.putIfAbsent(
           path, () => Song(path, limparTitulo(title), artist, [SongVersion('Principal', path)]));
       p.songIds.add(path);
@@ -577,6 +655,7 @@ class AppState extends ChangeNotifier {
     favs.remove(id);
     recentIds.remove(id);
     plays.remove(id);
+    ultimaVez.remove(id);
     for (final p in playlists) {
       p.songIds.remove(id);
     }
@@ -884,6 +963,10 @@ class AppState extends ChangeNotifier {
       'recent': recentIds,
       'plays': plays,
       'meusTons': meusTons,
+      'ultimaVez': ultimaVez,
+      'marcas': marcas,
+      'vistas': vistas,
+      'emAltaVistas': emAltaVistas,
       'albumRatings': albumRatings,
       'covers': covers,
       'favArtists': favArtists,
@@ -1044,6 +1127,8 @@ class AppState extends ChangeNotifier {
         if (n > (plays[k as String] ?? 0)) plays[k] = n;
       });
     }
+    _lerInicio(j);
+    vitrine = null; // monta de novo, agora com o seu histórico
     final mt = j['meusTons'];
     if (mt is Map) {
       // o tom salvo neste celular vale mais que o do backup

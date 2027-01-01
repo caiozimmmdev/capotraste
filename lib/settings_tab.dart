@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'auto_backup.dart';
 import 'share_helpers.dart';
 import 'state.dart';
+import 'vitrine_widgets.dart';
 import 'update_checker.dart';
 
 class SettingsTab extends StatelessWidget {
@@ -135,6 +136,19 @@ class SettingsTab extends StatelessWidget {
               selected: {appState.chordStyle},
               onSelectionChanged: (s) => appState.setChordStyle(s.first),
             ),
+          ),
+          const Divider(),
+          const _Header('Sugestões da Início'),
+          ListTile(
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: const Text('Músicas fora das sugestões'),
+            subtitle: Text(appState.marcas.isEmpty
+                ? 'As que você marcar nos três pontinhos'
+                : '${appState.marcas.length} marcadas nos três pontinhos'),
+            onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const MarcadasScreen())),
           ),
           const Divider(),
           const _Header('Backup'),

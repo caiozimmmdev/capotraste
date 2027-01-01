@@ -64,12 +64,22 @@ class SongCovers {
     return f.existsSync() ? f : null;
   }
 
-  static Future<File?> get(String path, String title, String artist) {
-    return _pending[path] ??= _get(path, title, artist).whenComplete(
-        () => _pending.remove(path));
+  /// Chave da capa grande (250x250, para os cartões da Início).
+  static String chaveGrande(String path) => '$path#g';
+
+  static Future<File?> get(String path, String title, String artist,
+      {bool grande = false}) {
+    final k = grande ? chaveGrande(path) : path;
+    return _pending[k] ??= _get(k, title, artist, grande)
+        // com chaves: devolver o próprio Future aqui faria ele esperar por si
+        // mesmo, e a capa só apareceria quando a tela se redesenhasse
+        .whenComplete(() {
+      _pending.remove(k);
+    });
   }
 
-  static Future<File?> _get(String path, String title, String artist) async {
+  static Future<File?> _get(
+      String path, String title, String artist, bool grande) async {
     await _init();
     final known = _index[path];
     if (known != null) {
@@ -85,7 +95,7 @@ class SongCovers {
     }
     _running++;
     try {
-      final url = await _findCover(title, artist);
+      final url = await _findCover(title, artist, grande);
       if (url == null) {
         _index[path] = '';
         _saveIndex();
@@ -111,7 +121,8 @@ class SongCovers {
   static String _clean(String s) =>
       normText(s.replaceAll(RegExp(r'\(.*?\)'), ''));
 
-  static Future<String?> _findCover(String title, String artist) async {
+  static Future<String?> _findCover(
+      String title, String artist, bool grande) async {
     final q = Uri.encodeQueryComponent(
         '${title.replaceAll(RegExp(r'\(.*?\)'), '')} $artist');
     final res = await http
@@ -125,7 +136,7 @@ class SongCovers {
     String? loose;
     for (final e in j['data'] as List) {
       if (e is! Map) continue;
-      final cover = (e['album'] as Map?)?['cover_small'];
+      final cover = (e['album'] as Map?)?[grande ? 'cover_medium' : 'cover_small'];
       if (cover is! String || cover.isEmpty) continue;
       var ar = _clean('${(e['artist'] as Map?)?['name'] ?? ''}');
       if (ar.startsWith('the ')) ar = ar.substring(4);
@@ -146,8 +157,12 @@ class SongCover extends StatefulWidget {
   final String title;
   final String artist;
   final double size;
+
+  /// Capa em tamanho maior (cartões da Início) e canto arredondado.
+  final bool grande;
+  final double raio;
   const SongCover(this.path, this.title, this.artist,
-      {super.key, this.size = 48});
+      {super.key, this.size = 48, this.grande = false, this.raio = 4});
 
   @override
   State<SongCover> createState() => _SongCoverState();
@@ -172,10 +187,13 @@ class _SongCoverState extends State<SongCover> {
   }
 
   void _load() {
-    _file = SongCovers.cached(widget.path);
+    _file = SongCovers.cached(widget.grande
+        ? SongCovers.chaveGrande(widget.path)
+        : widget.path);
     if (_file != null) return;
     final path = widget.path;
-    SongCovers.get(path, widget.title, widget.artist).then((f) {
+    SongCovers.get(path, widget.title, widget.artist, grande: widget.grande)
+        .then((f) {
       if (mounted && f != null && widget.path == path) {
         setState(() => _file = f);
       }
@@ -188,7 +206,7 @@ class _SongCoverState extends State<SongCover> {
     final f = _file;
     if (f != null) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(widget.raio),
         child: Image.file(f,
             width: s,
             height: s,
@@ -207,7 +225,7 @@ class _SongCoverState extends State<SongCover> {
       width: widget.size,
       height: widget.size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(widget.raio),
         gradient: LinearGradient(
             colors: [
               st.colors.first.withValues(alpha: 0.55),

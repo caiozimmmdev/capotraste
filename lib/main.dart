@@ -8,11 +8,13 @@ import 'shared_playlists.dart';
 import 'splash_screen.dart';
 import 'update_checker.dart';
 import 'state.dart';
+import 'vitrine.dart';
 import 'web_fetcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await appState.load();
+  atualizarVitrine(); // as sugestões do dia na Início
   SystemChrome.setApplicationSwitcherDescription(
     const ApplicationSwitcherDescription(
       label: 'Capotraste',
@@ -29,10 +31,16 @@ Future<void> main() async {
   Future.delayed(const Duration(seconds: 2), () => iniciarPlaylistsEmConjunto());
   // versão nova no GitHub? (aviso no topo da Início)
   Future.delayed(const Duration(seconds: 3), () => conferirAtualizacao());
+  // busca músicas dos artistas de que você gosta (poucos por dia)
+  Future.delayed(const Duration(seconds: 45), () => buscarForaDoObvio());
   // se o app ficar aberto na virada do dia, troca a lista logo depois
-  Timer.periodic(const Duration(minutes: 15), (_) => atualizarEmAlta());
+  Timer.periodic(const Duration(minutes: 15), (_) {
+    atualizarVitrine();
+    atualizarEmAlta();
+  });
   AppLifecycleListener(onResume: () {
     runAutoBackup();
+    atualizarVitrine();
     atualizarEmAlta();
     conferirAtualizacao();
     iniciarPlaylistsEmConjunto();

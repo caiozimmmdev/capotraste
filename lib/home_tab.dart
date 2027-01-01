@@ -15,6 +15,7 @@ import 'em_alta.dart';
 import 'song_cover.dart';
 import 'state.dart';
 import 'style_catalog.dart';
+import 'vitrine_widgets.dart';
 
 const _favStyle =
 PlaylistStyle(Icons.favorite, [Color(0xFF450AF5), Color(0xFFC4EFD9)]);
@@ -365,6 +366,18 @@ class HomeTab extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.dancingScript(
                                 fontSize: 36, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                  ),
+                  // as sugestões do dia vêm primeiro
+                  VitrineDoDia(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 4, 4),
+                    child: Row(children: [
+                      const Expanded(
+                        child: Text('Atalhos',
+                            style: TextStyle(
+                                fontSize: 22, fontWeight: FontWeight.bold)),
                       ),
                       IconButton(
                         tooltip: 'Editar atalhos',

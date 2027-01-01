@@ -10,6 +10,7 @@ import 'meu_tom.dart';
 import 'models.dart';
 import 'screens.dart';
 import 'state.dart';
+import 'vitrine.dart' show tempoParaContar;
 
 /// Cor de um acorde: escala de cores de Newton (Dó vermelho, Ré laranja,
 /// Mi amarelo, Fá verde, Sol azul, Lá índigo, Si violeta). Sustenidos e
@@ -98,9 +99,27 @@ class _SongScreenState extends State<SongScreen> {
   static bool _isPending(Song s) =>
       s.versions.isEmpty || s.versions.every((v) => v.lines == null);
 
+  Timer? _contaTocada;
+
+  /// Conta como tocada só depois de um tempinho com a cifra na tela
+  /// (abrir para dar uma olhada não vale).
+  void _comecarAContar() {
+    var segundos = 0;
+    _contaTocada = Timer.periodic(const Duration(seconds: 1), (t) {
+      final s = appState.songs[widget.id];
+      if (s == null || _isPending(s)) return; // ainda baixando
+      final estado = WidgetsBinding.instance.lifecycleState;
+      if (estado != null && estado != AppLifecycleState.resumed) return;
+      if (++segundos < tempoParaContar.inSeconds) return;
+      t.cancel();
+      appState.marcarTocada(widget.id);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _comecarAContar();
     final s = appState.songs[widget.id];
     if (s != null && _isPending(s)) {
       _downloading = true; // sem setState: a tela ainda não foi desenhada
@@ -221,6 +240,7 @@ class _SongScreenState extends State<SongScreen> {
   void dispose() {
     if (_wakeOn) WakelockPlus.disable().catchError((_) {});
     _timer?.cancel();
+    _contaTocada?.cancel();
     _sc.dispose();
     super.dispose();
   }

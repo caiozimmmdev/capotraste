@@ -2,7 +2,7 @@ name: minhas_cifras
 description: "Capotraste - suas cifras, seu jeito."
 publish_to: 'none'
 
-version: 1.11.0+21
+version: 1.12.0+22
 
 environment:
   sdk: ^3.13.2

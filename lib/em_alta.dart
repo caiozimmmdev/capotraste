@@ -7,6 +7,7 @@ import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 
 import 'state.dart';
+import 'vitrine.dart' show foraDasSugestoes;
 import 'style_catalog.dart' show normText;
 import 'web_fetcher.dart';
 
@@ -23,6 +24,9 @@ import 'web_fetcher.dart';
 ///   relançamento: "Falso Brilhante", de 1976, aparece como 2018). Se o
 ///   MusicBrainz não conhece a música (comum nas bem novas), usa o Deezer.
 /// - Rock: se não achar 10 de 2016 pra cá, completa com as de 2010 pra cá.
+/// - Não repete: primeiro as que ainda não apareceram; quando elas acabam,
+///   volta com as que apareceram há mais tempo.
+/// - Fora as que você marcou nos três pontinhos ou tocou há pouco tempo.
 /// - As músicas entram só com nome, artista e link: a cifra é baixada
 ///   quando você abre.
 const emAltaId = 'em-alta-hoje';
@@ -117,8 +121,19 @@ Future<void> atualizarEmAlta({bool force = false}) async {
         final a = normText(m.$2);
         return !usados.contains(m.$3) &&
             !jaTem.contains(m.$3) &&
+            !foraDasSugestoes(m.$3, m.$1, m.$2) &&
             !gospel.contains(a);
       }).toList();
+      // as que nunca apareceram vêm antes (na ordem do ranking); depois, as
+      // que apareceram há mais tempo
+      final ordemRanking = {
+        for (var i = 0; i < candidatas.length; i++) candidatas[i].$3: i
+      };
+      candidatas.sort((x, y) {
+        final c = (appState.emAltaVistas[x.$3] ?? 0)
+            .compareTo(appState.emAltaVistas[y.$3] ?? 0);
+        return c != 0 ? c : ordemRanking[x.$3]! - ordemRanking[y.$3]!;
+      });
 
       // ano de lançamento: confere 6 de cada vez (o MusicBrainz responde
       // um por segundo; o resto espera na fila)
